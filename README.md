@@ -123,6 +123,25 @@ de leur compatibilité et réalisation des tests.
 - Consultation des commandes accessibles.
 - Création de commandes personnalisées.
 
+## Utilisation de l'intelligence artificielle
+
+Dans le cadre de ce projet, je me suis appuyé sur
+l'intelligence artificielle comme outil d'assistance
+au développement.
+
+Son utilisation a notamment contribué à :
+
+- Améliorer la lisibilité et la qualité du code.
+- Approfondir les commentaires techniques en français.
+- Simplifier certaines portions du code lorsque cela
+  était pertinent, sans modifier les fonctionnalités
+  attendues.
+- Faciliter la compréhension et la maintenance du projet.
+
+Les modifications ont fait l'objet de vérifications
+syntaxiques et de tests unitaires afin de limiter
+les risques de régression.
+
 ## État du projet
 
 Version actuelle : 0.7.0
