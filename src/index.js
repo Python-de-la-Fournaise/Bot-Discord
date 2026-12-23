@@ -11,7 +11,10 @@ const admin=(name,description)=>new SlashCommandBuilder().setName(name).setDescr
 const user=(name,description)=>new SlashCommandBuilder().setName(name).setDescription(description);
 const reason=o=>o.setName('motif').setDescription('Motif détaillé').setRequired(true).setMaxLength(500);
 const member=o=>o.setName('membre').setDescription('Membre concerné').setRequired(true);
-const commands=[user('ping','Vérifier la disponibilité du bot'),...['antiflood','antispam','antilink'].map(n=>admin(n,'Configurer la protection '+n).addBooleanOption(o=>o.setName('actif').setDescription('Activer la protection').setRequired(true)).addIntegerOption(o=>o.setName('seuil').setDescription('Nombre de messages (flood ou spam)').setMinValue(2).setMaxValue(30)).addIntegerOption(o=>o.setName('secondes').setDescription('Fenêtre de détection').setMinValue(2).setMaxValue(60))),...['signalements','tickets'].map(n=>admin('config-'+n,'Configurer le salon de réception').addChannelOption(o=>o.setName('salon').setDescription('Salon privé de réception').addChannelTypes(ChannelType.GuildText).setRequired(true))),user('signaler','Signaler un problème').addStringOption(reason),user('ticket','Créer un ticket').addStringOption(reason),...['warn','kick','ban'].map(n=>user(n,'Sanction : '+n).setDefaultMemberPermissions(n==='ban'?P.BanMembers:n==='kick'?P.KickMembers:P.ModerateMembers).addUserOption(member).addStringOption(reason))];
+const commands=[user('ping','Vérifier la disponibilité du bot'),...['antiflood','antispam','antilink'].map(n=>admin(n,'Configurer la protection '+n).addBooleanOption(o=>o.setName('actif').setDescription('Activer la protection').setRequired(true)).addIntegerOption(o=>o.setName('seuil').setDescription('Nombre de messages (flood ou spam)').setMinValue(2).setMaxValue(30)).addIntegerOption(o=>o.setName('secondes').setDescription('Fenêtre de détection').setMinValue(2).setMaxValue(60))),...['signalements','tickets'].map(n=>admin('config-'+n,'Configurer le salon de réception').addChannelOption(o=>o.setName('salon').setDescription('Salon privé de réception').addChannelTypes(ChannelType.GuildText).setRequired(true))),user('signaler','Signaler un problème').addStringOption(reason),user('ticket','Créer un ticket').addStringOption(reason),...['warn','kick','ban'].map(n=>user(n,'Sanction : '+n).setDefaultMemberPermissions(n==='ban'?P.BanMembers:n==='kick'?P.KickMembers:P.ModerateMembers).addUserOption(member).addStringOption(reason)),
+admin('historique-sanctions','Consulter toutes les sanctions d’un membre')
+  .addUserOption(o=>o.setName('membre').setDescription('Membre dont consulter les sanctions').setRequired(true))
+  .addIntegerOption(o=>o.setName('page').setDescription('Numéro de page').setMinValue(1))];
 async function migrate(){
  await db.query(`CREATE TABLE IF NOT EXISTS guild_settings (guild_id VARCHAR(20) PRIMARY KEY, antiflood BOOLEAN DEFAULT FALSE, antispam BOOLEAN DEFAULT FALSE, antilink BOOLEAN DEFAULT FALSE, flood_limit INT DEFAULT 6, spam_limit INT DEFAULT 3, flood_seconds INT DEFAULT 8, spam_seconds INT DEFAULT 15, signalements_channel VARCHAR(20), tickets_channel VARCHAR(20))`);
  await db.query(`CREATE TABLE IF NOT EXISTS sanctions (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, user_id VARCHAR(20) NOT NULL, moderator_id VARCHAR(20) NOT NULL, type VARCHAR(20) NOT NULL, reason VARCHAR(500) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX idx_member(guild_id,user_id))`);
@@ -24,6 +27,77 @@ client.on(Events.InteractionCreate,async i=>{
  try {
  await i.deferReply({flags:64}); const n=i.commandName; const s=await settings(i.guildId);
  if(n==='ping') return await reply(i,`Bot opérationnel — ${client.ws.ping} ms`);
+ if(n==='historique-sanctions'){
+   if(!i.memberPermissions.has(P.ManageGuild)){
+     return await reply(i,'Permission insuffisante.');
+   }
+
+   const target=i.options.getUser('membre',true);
+   const page=i.options.getInteger('page')??1;
+   const limit=6;
+   const offset=(page-1)*limit;
+
+   const countRows=await db.query(
+     'SELECT COUNT(*) AS total FROM sanctions WHERE guild_id=? AND user_id=?',
+     [i.guildId,target.id]
+   );
+
+   const total=Number(countRows[0].total);
+   const totalPages=Math.ceil(total/limit);
+
+   if(total===0){
+     return await reply(i,`Aucune sanction enregistrée pour ${target.tag}.`);
+   }
+
+   if(page>totalPages){
+     return await reply(i,`Page invalide. Ce membre possède ${total} sanction(s), répartie(s) sur ${totalPages} page(s).`);
+   }
+
+   const rows=await db.query(
+     `SELECT id,type,reason,moderator_id,status,created_at
+      FROM sanctions
+      WHERE guild_id=? AND user_id=?
+      ORDER BY created_at DESC,id DESC
+      LIMIT ? OFFSET ?`,
+     [i.guildId,target.id,limit,offset]
+   );
+
+   const typeLabels={
+     warn:'Avertissement',
+     kick:'Expulsion',
+     ban:'Bannissement',
+     delete:'Suppression automatique'
+   };
+
+   const statusLabels={
+     applied:'Appliquée',
+     pending:'En attente',
+     failed:'Échouée'
+   };
+
+   const embed=new EmbedBuilder()
+     .setTitle(`Historique des sanctions de ${target.tag}`)
+     .setThumbnail(target.displayAvatarURL())
+     .setColor(0x3498DB)
+     .setDescription(`Nombre total de sanctions : **${total}**\nPage **${page}/${totalPages}**`);
+
+   for(const sanction of rows){
+     const date=new Date(sanction.created_at).toLocaleString('fr-FR');
+     const reasonText=String(sanction.reason).slice(0,350);
+
+     embed.addFields({
+       name:`Sanction #${sanction.id} — ${typeLabels[sanction.type]??sanction.type}`,
+       value:`**Motif :** ${reasonText}\n**Modérateur :** <@${sanction.moderator_id}>\n**Statut :** ${statusLabels[sanction.status]??sanction.status}\n**Date :** ${date}`,
+       inline:false
+     });
+   }
+
+   return await i.editReply({
+     embeds:[embed],
+     allowedMentions:{parse:[]}
+   });
+ }
+
  if(['antiflood','antispam','antilink','config-signalements','config-tickets'].includes(n)){
  if(!i.memberPermissions.has(P.ManageGuild)) return await reply(i,'Permission insuffisante.');
  if(n.startsWith('config-')){const c=i.options.getChannel('salon',true); if(c.permissionsFor(i.guild.roles.everyone)?.has(P.ViewChannel)) return await reply(i,'Choisissez un salon privé réservé à la modération.'); if(!c.permissionsFor(i.guild.members.me)?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks])) return await reply(i,'Permissions du bot insuffisantes dans ce salon.'); const col=n==='config-tickets'?'tickets_channel':'signalements_channel'; await db.query(`UPDATE guild_settings SET ${col}=? WHERE guild_id=?`,[c.id,i.guildId]);}
