@@ -1,12 +1,132 @@
-# PDLF V0.7 — prototype de développement
-Copier src et tests dans le projet existant. Node 24, discord.js 14, mariadb 3. Utiliser uniquement un serveur de test. Les protections sont désactivées par défaut. npm test puis npm start. Les commandes sont enregistrées dans le serveur configuré uniquement, sans effacer les autres commandes. Les tables sont créées au démarrage.
+# Bot Discord — Python de la Fournaise
 
-## Commandes
-/ping, /antiflood, /antispam, /antilink, /config-signalements, /config-tickets, /signaler, /ticket, /warn, /kick, /ban.
-Les tickets sont des demandes numérotées transmises au salon privé, pas des salons individuels. Les liens suspects sont détectés par heuristique locale, sans garantie de réputation. Les protections suppriment les messages détectés; configurer les seuils en test. Permissions requises : lecture/envoi/embeds, gestion des messages, expulsion et bannissement selon fonctionnalité. Ne pas donner Administrateur au bot.
+## Présentation
 
-## Contrat Irham
-Table sanctions : id, guild_id, user_id, moderator_id, type (warn/kick/ban/delete), reason, status (pending/applied/failed), created_at. Filtrer par guild_id et user_id, et afficher le statut. Ne pas publier les données ou secrets. Les avertissements sont enregistrés même si les DM sont fermés.
+Ce projet s'inscrit dans le cadre de notre stage
+de troisième année de Licence Informatique à
+l'Université de La Réunion.
 
-## Validation
-Tests unitaires des règles uniquement. Tester sur Discord les permissions, hiérarchie, seuils, réception privée, sanctions et redémarrage. Pas de validation tuteur implicite. Aucun push automatique.
+L'objectif est de développer et de maintenir un bot
+Discord répondant aux besoins de l'association
+Python de la Fournaise (PDLF).
+
+## Technologies utilisées
+
+- JavaScript
+- Node.js 24
+- Discord.js 14
+- MariaDB
+- Debian 12
+- Git et GitHub
+- PM2
+
+## Répartition des contributions
+
+### Rafaël LABACHE LAW-HANG
+
+J'ai mis en place l'environnement de développement,
+la structure du projet et la base de données.
+
+Mes contributions concernent :
+
+- La protection contre le flood.
+- La protection contre le spam.
+- La détection des liens suspects.
+- Le système de signalement.
+- La gestion des sanctions administratives.
+- Le système de tickets.
+- La configuration des salons de réception.
+- L'environnement de développement collaboratif.
+- L'intégration et les tests des fonctionnalités.
+
+### Irham
+
+Irham a développé la consultation de l'historique
+des sanctions d'un membre.
+
+Sa contribution comprend :
+
+- La récupération des sanctions depuis MariaDB.
+- La vérification des permissions.
+- La pagination des résultats.
+- L'affichage détaillé des sanctions.
+- La création de la migration SQL correspondante.
+
+## Commandes disponibles
+
+| Commande | Description |
+|---|---|
+| /ping | Vérifier la disponibilité du bot |
+| /antiflood | Configurer la protection contre le flood |
+| /antispam | Configurer la protection contre le spam |
+| /antilink | Configurer la détection des liens suspects |
+| /signaler | Transmettre un signalement |
+| /config-signalements | Configurer le salon de signalement |
+| /ticket | Transmettre une demande d'assistance |
+| /config-tickets | Configurer le salon de réception |
+| /warn | Adresser un rappel à l'ordre |
+| /kick | Expulser un membre |
+| /ban | Bannir un membre |
+| /historique-sanctions | Consulter les sanctions d'un membre |
+
+## Installation
+
+Prérequis : Node.js 24 et MariaDB.
+
+    npm ci
+    cp .env.example .env
+
+Renseigner les variables d'environnement nécessaires
+dans le fichier .env.
+
+## Exécution
+
+    npm start
+
+Les tables nécessaires sont initialisées au démarrage.
+
+## Tests unitaires
+
+    npm test
+
+Les tests couvrent la normalisation des messages,
+le spam, le flood, l'expiration des historiques
+et la détection des liens suspects.
+
+## Sécurité
+
+- Les identifiants sont stockés hors du code source.
+- Les permissions sont vérifiées avant les actions.
+- Les requêtes SQL utilisent des paramètres.
+- Les sanctions sont enregistrées en base de données.
+- Les réponses aux commandes sont éphémères.
+- Les protections sont désactivées par défaut.
+
+La détection des liens repose sur une heuristique locale.
+Les tickets sont transmis à un salon de réception,
+sans création de salons individuels.
+
+## Organisation du développement
+
+Le développement est réparti entre plusieurs branches Git.
+
+- main : branche principale.
+- dev/rafael : développement de Rafaël.
+- dev/irham : développement d'Irham.
+
+Les contributions sont intégrées après vérification
+de leur compatibilité et réalisation des tests.
+
+## Fonctionnalités à venir
+
+- Création d'embeds personnalisés et programmés.
+- Consultation des commandes accessibles.
+- Création de commandes personnalisées.
+
+## État du projet
+
+Version actuelle : 0.7.0
+
+Projet en cours de développement dans le cadre du stage.
+Les fonctionnalités restent soumises à la validation
+du tuteur.
