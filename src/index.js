@@ -263,7 +263,20 @@ catch (e) {
     process.exitCode = 1;
 } });
 // Ferme la connexion Discord et le pool MariaDB lors de l’arrêt.
-async function shutdown() { client.destroy(); await db.end(); }
+// Mémorise la procédure d'arrêt pour éviter une double fermeture.
+let shutdownPromise;
+
+async function shutdown() {
+    // Réutilise la procédure si un arrêt est déjà en cours.
+    if (!shutdownPromise) {
+        shutdownPromise = (async () => {
+            client.destroy();
+            await db.end();
+        })();
+    }
+
+    return shutdownPromise;
+}
 // Intercepte les signaux d’arrêt habituels, notamment ceux du gestionnaire de processus.
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
