@@ -8,3 +8,6 @@ node_modules/
 *.key
 coverage/
 backups/
+
+# Export XP privé, généré par le bot
+/data/xp/

@@ -5,6 +5,9 @@
 import { Client, GatewayIntentBits, PermissionFlagsBits as P, SlashCommandBuilder, ChannelType, Events, EmbedBuilder } from 'discord.js';
 import mariadb from 'mariadb';
 import { detect, suspicious } from './rules.js';
+import { createWeek2 } from './semaine2/index.js';
+import { announcementCommands, createAnnouncements } from './semaine2/annonces.js';
+import { brandEmbed } from './semaine2/boards.js';
 // Configuration : les identifiants sont lus dans l’environnement, jamais inscrits dans le code.
 const env = process.env;
 // Vérification des variables obligatoires avant toute connexion.
@@ -14,7 +17,7 @@ for (const k of ['DISCORD_TOKEN', 'DISCORD_CLIENT_ID', 'DISCORD_GUILD_ID', 'DB_H
 // Pool MariaDB limité à cinq connexions simultanées.
 const db = mariadb.createPool({ host: env.DB_HOST, port: Number(env.DB_PORT || 3306), user: env.DB_USER, password: env.DB_PASSWORD, database: env.DB_NAME, connectionLimit: 5 });
 // Les intents permettent de recevoir les événements des serveurs, messages et membres.
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildVoiceStates] });
 // Le bot limite ses interactions au serveur configuré.
 const guildId = env.DISCORD_GUILD_ID;
 // Historique temporaire des messages, indexé par serveur et utilisateur.
@@ -33,6 +36,15 @@ const commands = [user('ping', 'Vérifier la disponibilité du bot'), ...['antif
     admin('historique-sanctions', 'Consulter toutes les sanctions d’un membre')
         .addUserOption(o => o.setName('membre').setDescription('Membre dont consulter les sanctions').setRequired(true))
         .addIntegerOption(o => o.setName('page').setDescription('Numéro de page').setMinValue(1))];
+// Ajoute les modules de la semaine 2 sans écraser les commandes historiques.
+const announcements = createAnnouncements({ db, client, guildId });
+commands.push(...announcementCommands);
+const week2 = createWeek2({ db, client, guildId, baseCommands: commands });
+commands.push(...week2.commands);
+// Les changements vocaux actualisent les sessions immédiatement.
+client.on(Events.VoiceStateUpdate, (_old, state) => week2.voiceChanged(state.guild));
+client.on(Events.ShardDisconnect, () => week2.voiceReset());
+client.on(Events.ShardReconnecting, () => week2.voiceReset());
 // Crée les tables absentes sans supprimer les données existantes.
 async function migrate() {
     // Paramètres de modération propres à chaque serveur ; protections désactivées par défaut.
@@ -55,6 +67,9 @@ client.on(Events.InteractionCreate, async (i) => {
         // Accuse réception immédiatement ; le drapeau 64 rend la réponse éphémère.
         await i.deferReply({ flags: 64 });
         const n = i.commandName;
+        // Les nouvelles commandes réutilisent la réponse privée déjà différée.
+        if (await announcements.handle(i) || await week2.handle(i))
+            return;
         // Charge les réglages nécessaires au traitement de la commande.
         const s = await settings(i.guildId);
         // Retourne la latence de la connexion Discord.
@@ -103,10 +118,10 @@ client.on(Events.InteractionCreate, async (i) => {
                 failed: 'Échouée'
             };
             // Construit le résumé de la page avec le nombre total de sanctions.
-            const embed = new EmbedBuilder()
+            const embed = brandEmbed('moderation')
                 .setTitle(`Historique des sanctions de ${target.tag}`)
                 .setThumbnail(target.displayAvatarURL())
-                .setColor(0x3498DB)
+                .setColor(0xCC5749)
                 .setDescription(`Nombre total de sanctions : **${total}**\nPage **${page}/${totalPages}**`);
             // Ajoute un champ par sanction, sans dépasser six entrées.
             for (const sanction of rows) {
@@ -166,7 +181,7 @@ client.on(Events.InteractionCreate, async (i) => {
             // Enregistre la demande avant sa transmission ; l’identifiant sert de référence.
             const result = await db.query('INSERT INTO requests(guild_id,user_id,type,reason) VALUES (?,?,?,?)', [i.guildId, i.user.id, n, r]);
             // Transmet le motif et l’identifiant de l’auteur dans un embed sans mention active.
-            await c.send({ embeds: [new EmbedBuilder().setTitle(`${n} #${result.insertId}`).addFields({ name: 'Auteur', value: i.user.id }, { name: 'Motif', value: r }).setTimestamp()], allowedMentions: { parse: [] } });
+            await c.send({ embeds: [brandEmbed('service').setTitle(`${n === 'ticket' ? 'Ticket' : 'Signalement'} · #${result.insertId}`).addFields({ name: 'Auteur', value: i.user.id }, { name: 'Motif', value: r }).setTimestamp()], allowedMentions: { parse: [] } });
             return await reply(i, `Demande #${result.insertId} transmise.`);
         }
         // Sanctions manuelles : permission spécifique, hiérarchie et traçabilité.
@@ -215,10 +230,15 @@ client.on(Events.InteractionCreate, async (i) => {
 });
 // Modération automatique des messages entrants.
 client.on(Events.MessageCreate, async (m) => {
-    // Ignore les bots, les autres serveurs et les membres pouvant gérer les messages.
-    if (m.guildId !== guildId || m.author.bot || !m.member || m.member.permissions.has(P.ManageMessages))
+    // Ignore les bots et les autres serveurs ; les modérateurs peuvent aussi gagner des XP.
+    if (m.guildId !== guildId || m.author.bot || !m.member)
         return;
     try {
+        // Conserve l'exemption de modération des membres habilités, sans exemption XP.
+        if (m.member.permissions.has(P.ManageMessages)) {
+            await week2.awardMessage(m);
+            return;
+        }
         const s = await settings(m.guildId);
         // Sépare les historiques par serveur et utilisateur.
         const key = `${m.guildId}:${m.author.id}`;
@@ -231,8 +251,13 @@ client.on(Events.MessageCreate, async (m) => {
         histories.set(key, [...old.filter(x => now - x.time < 60000), { time: now, text: p.recent.at(-1).text }].slice(-100));
         // Priorité des protections : lien suspect, spam, puis flood.
         const why = s.antilink && suspicious(m.content) ? 'Lien suspect' : s.antispam && p.spam ? 'Spam' : s.antiflood && f.flood ? 'Flood' : null;
-        // Ne supprime que les messages détectés et supprimables par le bot.
-        if (!why || !m.deletable)
+        // Ne crédite que les messages qui n'ont déclenché aucune protection active.
+        if (!why) {
+            await week2.awardMessage(m);
+            return;
+        }
+        // Un message interdit mais non supprimable ne rapporte pas d'XP.
+        if (!m.deletable)
             return;
         // Supprime le message avant de journaliser la sanction automatique.
         await m.delete();
@@ -254,7 +279,10 @@ client.once(Events.ClientReady, async (c) => { try {
     // Enregistre chaque commande sans effacer les autres commandes existantes.
     for (const command of commands)
         await g.commands.create(command.toJSON());
-    c.user.setActivity('PDLF | Développement V0.7');
+    // Synchronise les commandes persistantes et démarre les tâches XP.
+    await week2.ready(g);
+    announcements.ready(g);
+    c.user.setActivity('PDLF | Développement V1.0');
     console.log(`Connecté : ${c.user.tag}`);
 }
 catch (e) {
@@ -270,6 +298,8 @@ async function shutdown() {
     // Réutilise la procédure si un arrêt est déjà en cours.
     if (!shutdownPromise) {
         shutdownPromise = (async () => {
+            await announcements.stop();
+            await week2.stop();
             client.destroy();
             await db.end();
         })();
@@ -283,6 +313,8 @@ process.once('SIGTERM', shutdown);
 try {
     // Prépare la base avant la connexion à Discord.
     await migrate();
+    await week2.migrate();
+    await announcements.migrate();
     await client.login(env.DISCORD_TOKEN);
 }
 catch (e) {

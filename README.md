@@ -117,11 +117,15 @@ Le développement est réparti entre plusieurs branches Git.
 Les contributions sont intégrées après vérification
 de leur compatibilité et réalisation des tests.
 
-## Fonctionnalités à venir
+## Fonctionnalités de la semaine 2
 
-- Création d'embeds personnalisés et programmés.
-- Consultation des commandes accessibles.
-- Création de commandes personnalisées.
+- XP textuel et vocal, niveaux évolutifs et onze grades de récompense.
+- Classements permanent et mensuel, panneaux persistants et export JSON privé.
+- Commandes personnalisées et administration des XP.
+- Annonces immédiates et programmées, répertoire des commandes.
+
+La création immédiate des embeds reprend le travail d'Irham ; les compléments
+et l'intégration sont à relire et tester en binôme.
 
 ## Utilisation de l'intelligence artificielle
 
@@ -144,8 +148,12 @@ les risques de régression.
 
 ## État du projet
 
-Version actuelle : 0.7.0
+Version actuelle : 1.0.0
 
 Projet en cours de développement dans le cadre du stage.
 Les fonctionnalités restent soumises à la validation
 du tuteur.
+
+## Semaine 2 — V1.0
+
+Consulter [la documentation XP et commandes personnalisées](docs/SEMAINE_2.md).
